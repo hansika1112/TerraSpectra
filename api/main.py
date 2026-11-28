@@ -438,3 +438,152 @@ async def preview_band(
             temp_path.unlink(missing_ok=True)
 
         await file.close()
+
+
+@app.post("/api/compare/bands")
+async def compare_bands(
+    file: UploadFile = File(...),
+    band_a: int = Form(...),
+    band_b: int = Form(...),
+    dataset_key: str = Form(default=""),
+):
+    extension = Path(file.filename or "").suffix.lower()
+
+    if extension not in SUPPORTED_FORMATS:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file format. Upload TIFF or HDF5.",
+        )
+
+    temp_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            suffix=extension,
+            delete=False,
+        ) as temp_file:
+            temp_path = Path(temp_file.name)
+            size = 0
+
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+
+                if size > MAX_UPLOAD_SIZE:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="File exceeds the 100 MB upload limit.",
+                    )
+
+                temp_file.write(chunk)
+
+        if size == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded file is empty.",
+            )
+
+        if extension in {".h5", ".hdf5"}:
+            if not dataset_key:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Select an HDF5 dataset first.",
+                )
+            cube = load_hdf5_cube(temp_path, dataset_key)
+        else:
+            cube, _ = load_geotiff_cube(temp_path)
+
+        band_count = cube.shape[2]
+
+        for index in (band_a, band_b):
+            if index < 0 or index >= band_count:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Band indices must be between 0 and {band_count - 1}.",
+                )
+
+        def build_preview(index):
+            band = np.asarray(cube[:, :, index], dtype=np.float64)
+            finite_mask = np.isfinite(band)
+            finite_values = band[finite_mask]
+
+            height, width = band.shape
+            row_step = max(1, int(np.ceil(height / 256)))
+            column_step = max(1, int(np.ceil(width / 256)))
+
+            preview = band[::row_step, ::column_step]
+            preview_finite = np.isfinite(preview)
+            normalized = np.zeros(preview.shape, dtype=np.uint8)
+
+            if finite_values.size and finite_values.max() > finite_values.min():
+                normalized[preview_finite] = (
+                    (preview[preview_finite] - finite_values.min())
+                    / (finite_values.max() - finite_values.min())
+                    * 255
+                ).astype(np.uint8)
+            elif finite_values.size:
+                normalized[preview_finite] = 127
+
+            return {
+                "band_index": index,
+                "preview_data": normalized.tolist(),
+                "preview_shape": list(normalized.shape),
+                "statistics": {
+                    "min": float(finite_values.min()) if finite_values.size else None,
+                    "max": float(finite_values.max()) if finite_values.size else None,
+                    "mean": float(finite_values.mean()) if finite_values.size else None,
+                    "std": float(finite_values.std()) if finite_values.size else None,
+                    "valid_pixels": int(finite_values.size),
+                    "missing_pixels": int(band.size - finite_values.size),
+                },
+            }
+
+        first = build_preview(band_a)
+        second = build_preview(band_b)
+
+        difference = (
+            np.asarray(cube[:, :, band_a], dtype=np.float64)
+            - np.asarray(cube[:, :, band_b], dtype=np.float64)
+        )
+        finite_difference = difference[np.isfinite(difference)]
+
+        return {
+            "status": "success",
+            "filename": file.filename,
+            "band_count": band_count,
+            "original_shape": list(cube.shape[:2]),
+            "band_a": first,
+            "band_b": second,
+            "difference_statistics": {
+                "mean_difference": (
+                    float(finite_difference.mean())
+                    if finite_difference.size else None
+                ),
+                "mean_absolute_difference": (
+                    float(np.abs(finite_difference).mean())
+                    if finite_difference.size else None
+                ),
+                "max_absolute_difference": (
+                    float(np.abs(finite_difference).max())
+                    if finite_difference.size else None
+                ),
+                "valid_pixels": int(finite_difference.size),
+            },
+        }
+
+    except HTTPException:
+        raise
+
+    except (ValueError, TypeError, KeyError, FileNotFoundError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Band comparison failed: {str(error)}",
+        ) from error
+
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+        await file.close()

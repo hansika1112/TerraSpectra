@@ -15,6 +15,7 @@ import {
 const API_URL = 'http://127.0.0.1:8000/api/process'
 const EXPORT_API_URL = 'http://127.0.0.1:8000/api/export/features'
 const BAND_API_URL = 'http://127.0.0.1:8000/api/preview/band'
+const COMPARE_API_URL = 'http://127.0.0.1:8000/api/compare/bands'
 const supportedFormats = ['.tif', '.tiff', '.h5', '.hdf5']
 const MAX_FILE_SIZE = 100 * 1024 * 1024
 
@@ -41,6 +42,13 @@ export default function DatasetUpload() {
   const [bandError, setBandError] = useState('')
   const bandCanvasRef = useRef(null)
   const bandRequestRef = useRef(0)
+  const [compareBandA, setCompareBandA] = useState(0)
+  const [compareBandB, setCompareBandB] = useState(1)
+  const [comparison, setComparison] = useState(null)
+  const [comparisonLoading, setComparisonLoading] = useState(false)
+  const [comparisonError, setComparisonError] = useState('')
+  const compareCanvasARef = useRef(null)
+  const compareCanvasBRef = useRef(null)
 
   useEffect(() => {
     if (!bandPreview?.preview_data?.length || !bandCanvasRef.current) {
@@ -73,6 +81,41 @@ export default function DatasetUpload() {
     context.putImageData(imageData, 0, 0)
   }, [bandPreview])
 
+  useEffect(() => {
+    if (!comparison) return
+
+    const renderPreview = (preview, canvas) => {
+      if (!preview?.preview_data?.length || !canvas) return
+
+      const pixels = preview.preview_data
+      const height = pixels.length
+      const width = pixels[0].length
+      const context = canvas.getContext('2d')
+
+      canvas.width = width
+      canvas.height = height
+
+      const imageData = context.createImageData(width, height)
+
+      for (let row = 0; row < height; row += 1) {
+        for (let column = 0; column < width; column += 1) {
+          const offset = (row * width + column) * 4
+          const value = pixels[row][column]
+
+          imageData.data[offset] = value
+          imageData.data[offset + 1] = value
+          imageData.data[offset + 2] = value
+          imageData.data[offset + 3] = 255
+        }
+      }
+
+      context.putImageData(imageData, 0, 0)
+    }
+
+    renderPreview(comparison.band_a, compareCanvasARef.current)
+    renderPreview(comparison.band_b, compareCanvasBRef.current)
+  }, [comparison])
+
   function handleFile(selectedFile) {
     if (!selectedFile) return
 
@@ -96,6 +139,10 @@ export default function DatasetUpload() {
     setDatasetKey('')
     setResult(null)
     setBandPreview(null)
+    setComparison(null)
+    setComparisonError('')
+    setCompareBandA(0)
+    setCompareBandB(1)
     setBandIndex(0)
     setBandError('')
     bandRequestRef.current += 1
@@ -114,6 +161,10 @@ export default function DatasetUpload() {
     setDatasetKey('')
     setResult(null)
     setBandPreview(null)
+    setComparison(null)
+    setComparisonError('')
+    setCompareBandA(0)
+    setCompareBandB(1)
     setBandIndex(0)
     setBandError('')
     bandRequestRef.current += 1
@@ -169,6 +220,46 @@ export default function DatasetUpload() {
     }
   }
 
+  async function fetchBandComparison() {
+    if (!file || !bandPreview || comparisonLoading) return
+
+    setComparisonLoading(true)
+    setComparisonError('')
+    setComparison(null)
+
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('band_a', String(compareBandA))
+      formData.append('band_b', String(compareBandB))
+
+      if (datasetKey) {
+        formData.append('dataset_key', datasetKey)
+      }
+
+      const response = await fetch(COMPARE_API_URL, {
+        method: 'POST',
+        body: formData,
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Band comparison failed.')
+      }
+
+      setComparison(data)
+    } catch (err) {
+      setComparisonError(
+        err.message.includes('Failed to fetch')
+          ? 'Cannot connect to TerraSpectra API.'
+          : err.message
+      )
+    } finally {
+      setComparisonLoading(false)
+    }
+  }
+
   async function processDataset(selectedKey = '') {
     if (!file || processing) return
 
@@ -176,6 +267,10 @@ export default function DatasetUpload() {
     setError('')
     setResult(null)
     setBandPreview(null)
+    setComparison(null)
+    setComparisonError('')
+    setCompareBandA(0)
+    setCompareBandB(1)
     setBandError('')
 
     try {
@@ -603,6 +698,166 @@ export default function DatasetUpload() {
             <div className="upload-error">
               <AlertCircle size={17} />
               <span>{bandError}</span>
+            </div>
+          )}
+
+          {bandPreview && bandPreview.band_count < 2 && (
+            <p className="band-preview-caption">
+              Band comparison requires at least two spectral bands.
+            </p>
+          )}
+
+          {bandPreview && bandPreview.band_count >= 2 && (
+            <div className="band-comparison">
+              <div className="band-comparison-header">
+                <div>
+                  <h4>Spectral Band Comparison</h4>
+                  <p>Compare two spectral bands and analyze their differences</p>
+                </div>
+              </div>
+
+              <div className="comparison-controls">
+                <label>
+                  First Band
+                  <select
+                    value={compareBandA}
+                    onChange={(event) => {
+                      setCompareBandA(Number(event.target.value))
+                      setComparison(null)
+                      setComparisonError('')
+                    }}
+                    disabled={comparisonLoading}
+                  >
+                    {Array.from(
+                      { length: bandPreview.band_count },
+                      (_, index) => (
+                        <option key={index} value={index}>
+                          Band {index + 1}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </label>
+
+                <label>
+                  Second Band
+                  <select
+                    value={compareBandB}
+                    onChange={(event) => {
+                      setCompareBandB(Number(event.target.value))
+                      setComparison(null)
+                      setComparisonError('')
+                    }}
+                    disabled={comparisonLoading}
+                  >
+                    {Array.from(
+                      { length: bandPreview.band_count },
+                      (_, index) => (
+                        <option key={index} value={index}>
+                          Band {index + 1}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </label>
+
+                <button
+                  className="upload-browse-button"
+                  type="button"
+                  onClick={fetchBandComparison}
+                  disabled={comparisonLoading || compareBandA === compareBandB}
+                >
+                  {comparisonLoading ? (
+                    <>
+                      <LoaderCircle size={16} className="upload-spinner" />
+                      Comparing...
+                    </>
+                  ) : (
+                    'Compare Bands'
+                  )}
+                </button>
+              </div>
+
+              {compareBandA === compareBandB && (
+                <p className="band-error">
+                  Select two different bands to perform a comparison.
+                </p>
+              )}
+
+              {comparisonError && (
+                <p className="band-error">
+                  <AlertCircle size={15} />
+                  {comparisonError}
+                </p>
+              )}
+
+              {comparison && (
+                <>
+                  <div className="comparison-preview-grid">
+                    <div className="comparison-preview-card">
+                      <h5>Band {comparison.band_a.band_index + 1}</h5>
+                      <div className="band-image-frame">
+                        <canvas
+                          ref={compareCanvasARef}
+                          aria-label={`Preview of band ${comparison.band_a.band_index + 1}`}
+                        />
+                      </div>
+                      <div className="comparison-stat-list">
+                        <span>Mean: {comparison.band_a.statistics.mean?.toFixed(4) ?? 'N/A'}</span>
+                        <span>Std: {comparison.band_a.statistics.std?.toFixed(4) ?? 'N/A'}</span>
+                        <span>Min: {comparison.band_a.statistics.min?.toFixed(4) ?? 'N/A'}</span>
+                        <span>Max: {comparison.band_a.statistics.max?.toFixed(4) ?? 'N/A'}</span>
+                      </div>
+                    </div>
+
+                    <div className="comparison-preview-card">
+                      <h5>Band {comparison.band_b.band_index + 1}</h5>
+                      <div className="band-image-frame">
+                        <canvas
+                          ref={compareCanvasBRef}
+                          aria-label={`Preview of band ${comparison.band_b.band_index + 1}`}
+                        />
+                      </div>
+                      <div className="comparison-stat-list">
+                        <span>Mean: {comparison.band_b.statistics.mean?.toFixed(4) ?? 'N/A'}</span>
+                        <span>Std: {comparison.band_b.statistics.std?.toFixed(4) ?? 'N/A'}</span>
+                        <span>Min: {comparison.band_b.statistics.min?.toFixed(4) ?? 'N/A'}</span>
+                        <span>Max: {comparison.band_b.statistics.max?.toFixed(4) ?? 'N/A'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="comparison-difference">
+                    <h5>Difference Analysis</h5>
+                    <div className="comparison-difference-grid">
+                      <div>
+                        <span>Mean Difference</span>
+                        <strong>
+                          {comparison.difference_statistics.mean_difference?.toFixed(4) ?? 'N/A'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Mean Absolute Difference</span>
+                        <strong>
+                          {comparison.difference_statistics.mean_absolute_difference?.toFixed(4) ?? 'N/A'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Maximum Absolute Difference</span>
+                        <strong>
+                          {comparison.difference_statistics.max_absolute_difference?.toFixed(4) ?? 'N/A'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Compared Pixels</span>
+                        <strong>
+                          {comparison.difference_statistics.valid_pixels}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 

@@ -211,3 +211,85 @@ def test_preview_hdf5_requires_dataset_selection():
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Select an HDF5 dataset first."
+
+
+def test_compare_hdf5_bands():
+    response = client.post(
+        "/api/compare/bands",
+        files={
+            "file": (
+                "sample.h5",
+                create_hdf5_file(),
+                "application/octet-stream",
+            )
+        },
+        data={
+            "dataset_key": "cube",
+            "band_a": "1",
+            "band_b": "3",
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["status"] == "success"
+    assert result["band_count"] == 5
+    assert result["original_shape"] == [10, 10]
+
+    assert result["band_a"]["band_index"] == 1
+    assert result["band_b"]["band_index"] == 3
+
+    assert result["band_a"]["preview_shape"] == [10, 10]
+    assert result["band_b"]["preview_shape"] == [10, 10]
+
+    assert result["band_a"]["statistics"]["valid_pixels"] == 100
+    assert result["band_b"]["statistics"]["valid_pixels"] == 100
+
+    difference = result["difference_statistics"]
+
+    assert difference["valid_pixels"] == 100
+    assert difference["mean_absolute_difference"] >= 0
+    assert difference["max_absolute_difference"] >= 0
+
+
+def test_compare_hdf5_invalid_band_index():
+    response = client.post(
+        "/api/compare/bands",
+        files={
+            "file": (
+                "sample.h5",
+                create_hdf5_file(),
+                "application/octet-stream",
+            )
+        },
+        data={
+            "dataset_key": "cube",
+            "band_a": "0",
+            "band_b": "5",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "Band indices must be between 0 and 4" in response.json()["detail"]
+
+
+def test_compare_hdf5_requires_dataset_selection():
+    response = client.post(
+        "/api/compare/bands",
+        files={
+            "file": (
+                "sample.h5",
+                create_hdf5_file(),
+                "application/octet-stream",
+            )
+        },
+        data={
+            "band_a": "0",
+            "band_b": "1",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Select an HDF5 dataset first."

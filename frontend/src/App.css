@@ -962,3 +962,126 @@ tbody tr:last-child td{border-bottom:0}
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Pixel Spectral Signature */
+.spectral-signature {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #263b55;
+  border-radius: 12px;
+  background: #0c1728;
+}
+
+.spectral-signature-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.spectral-signature-header h4 {
+  margin-bottom: 6px;
+  color: #e8e9f0;
+  font-size: 13px;
+}
+
+.spectral-signature-header p {
+  color: #85899c;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.spectral-signature-header > span {
+  flex-shrink: 0;
+  color: #ff80ad;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.signature-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 16px;
+}
+
+.signature-stat-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid #30364b;
+  border-radius: 8px;
+  background: #101b2d;
+}
+
+.signature-stat-grid span {
+  color: #85899c;
+  font-size: 10px;
+}
+
+.signature-stat-grid strong {
+  color: #67e8f9;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.signature-chart-container {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #30364b;
+  border-radius: 9px;
+  background: #080b13;
+}
+
+.signature-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.signature-grid-line {
+  stroke: #26364b;
+  stroke-width: 1;
+  stroke-dasharray: 4 5;
+}
+
+.signature-axis {
+  stroke: #65748b;
+  stroke-width: 1.2;
+}
+
+.signature-line {
+  fill: none;
+  stroke: #67e8f9;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.signature-point {
+  fill: #ff80ad;
+  stroke: #080b13;
+  stroke-width: 1.5;
+}
+
+.signature-axis-label {
+  fill: #85899c;
+  font-size: 11px;
+}
+
+.band-image-frame canvas {
+  cursor: crosshair;
+}
+
+@media (max-width: 600px) {
+  .signature-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .spectral-signature-header {
+    flex-direction: column;
+  }
+}

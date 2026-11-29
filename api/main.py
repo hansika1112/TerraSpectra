@@ -587,3 +587,123 @@ async def compare_bands(
             temp_path.unlink(missing_ok=True)
 
         await file.close()
+
+
+@app.post("/api/spectral-signature")
+async def spectral_signature(
+    file: UploadFile = File(...),
+    row: int = Form(...),
+    column: int = Form(...),
+    dataset_key: str = Form(default=""),
+):
+    extension = Path(file.filename or "").suffix.lower()
+
+    if extension not in SUPPORTED_FORMATS:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file format. Upload TIFF or HDF5.",
+        )
+
+    temp_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            suffix=extension,
+            delete=False,
+        ) as temp_file:
+            temp_path = Path(temp_file.name)
+            size = 0
+
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+
+                if size > MAX_UPLOAD_SIZE:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="File exceeds the 100 MB upload limit.",
+                    )
+
+                temp_file.write(chunk)
+
+        if size == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded file is empty.",
+            )
+
+        if extension in {".h5", ".hdf5"}:
+            if not dataset_key:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Select an HDF5 dataset first.",
+                )
+
+            cube = load_hdf5_cube(temp_path, dataset_key)
+        else:
+            cube, _ = load_geotiff_cube(temp_path)
+
+        height, width, band_count = cube.shape
+
+        if row < 0 or row >= height:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Row must be between 0 and {height - 1}.",
+            )
+
+        if column < 0 or column >= width:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Column must be between 0 and {width - 1}.",
+            )
+
+        spectrum = np.asarray(
+            cube[row, column, :],
+            dtype=np.float64,
+        )
+
+        valid_mask = np.isfinite(spectrum)
+
+        values = [
+            float(value) if valid else None
+            for value, valid in zip(spectrum, valid_mask)
+        ]
+
+        valid_values = spectrum[valid_mask]
+
+        return {
+            "status": "success",
+            "filename": file.filename,
+            "row": row,
+            "column": column,
+            "band_count": band_count,
+            "spectrum": values,
+            "valid_bands": int(valid_mask.sum()),
+            "missing_bands": int(band_count - valid_mask.sum()),
+            "statistics": {
+                "min": float(valid_values.min()) if valid_values.size else None,
+                "max": float(valid_values.max()) if valid_values.size else None,
+                "mean": float(valid_values.mean()) if valid_values.size else None,
+                "std": float(valid_values.std()) if valid_values.size else None,
+            },
+        }
+
+    except HTTPException:
+        raise
+
+    except (ValueError, TypeError, KeyError, FileNotFoundError) as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error),
+        ) from error
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Spectral signature extraction failed: {str(error)}",
+        ) from error
+
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+        await file.close()

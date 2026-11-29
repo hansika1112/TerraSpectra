@@ -293,3 +293,97 @@ def test_compare_hdf5_requires_dataset_selection():
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Select an HDF5 dataset first."
+
+
+def test_spectral_signature_hdf5_pixel():
+    response = client.post(
+        "/api/spectral-signature",
+        files={
+            "file": (
+                "sample.h5",
+                create_hdf5_file(),
+                "application/octet-stream",
+            )
+        },
+        data={
+            "dataset_key": "cube",
+            "row": "2",
+            "column": "3",
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["status"] == "success"
+    assert result["row"] == 2
+    assert result["column"] == 3
+    assert result["band_count"] == 5
+    assert len(result["spectrum"]) == 5
+    assert result["valid_bands"] == 5
+    assert result["missing_bands"] == 0
+    assert result["statistics"]["min"] <= result["statistics"]["mean"]
+    assert result["statistics"]["mean"] <= result["statistics"]["max"]
+
+
+def test_spectral_signature_invalid_row():
+    response = client.post(
+        "/api/spectral-signature",
+        files={
+            "file": (
+                "sample.h5",
+                create_hdf5_file(),
+                "application/octet-stream",
+            )
+        },
+        data={
+            "dataset_key": "cube",
+            "row": "10",
+            "column": "2",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "Row must be between 0 and 9" in response.json()["detail"]
+
+
+def test_spectral_signature_invalid_column():
+    response = client.post(
+        "/api/spectral-signature",
+        files={
+            "file": (
+                "sample.h5",
+                create_hdf5_file(),
+                "application/octet-stream",
+            )
+        },
+        data={
+            "dataset_key": "cube",
+            "row": "2",
+            "column": "10",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "Column must be between 0 and 9" in response.json()["detail"]
+
+
+def test_spectral_signature_requires_dataset_selection():
+    response = client.post(
+        "/api/spectral-signature",
+        files={
+            "file": (
+                "sample.h5",
+                create_hdf5_file(),
+                "application/octet-stream",
+            )
+        },
+        data={
+            "row": "2",
+            "column": "3",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Select an HDF5 dataset first."

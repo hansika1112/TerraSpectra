@@ -50,6 +50,7 @@ export default function DatasetUpload() {
   const [comparisonError, setComparisonError] = useState('')
   const [selectedPixel, setSelectedPixel] = useState(null)
   const [spectralSignature, setSpectralSignature] = useState(null)
+  const [comparisonSignatures, setComparisonSignatures] = useState([])
   const [signatureLoading, setSignatureLoading] = useState(false)
   const [signatureError, setSignatureError] = useState('')
   const compareCanvasARef = useRef(null)
@@ -86,29 +87,42 @@ export default function DatasetUpload() {
 
     context.putImageData(imageData, 0, 0)
 
-    if (selectedPixel && bandPreview.original_shape) {
+    if (bandPreview.original_shape) {
       const originalHeight = bandPreview.original_shape[0]
       const originalWidth = bandPreview.original_shape[1]
-
       const rowStep = Math.ceil(originalHeight / height)
       const columnStep = Math.ceil(originalWidth / width)
 
-      const markerX = Math.floor(selectedPixel.column / columnStep)
-      const markerY = Math.floor(selectedPixel.row / rowStep)
+      const pixelsToMark = comparisonSignatures.length
+        ? comparisonSignatures
+        : selectedPixel
+          ? [{ row: selectedPixel.row, column: selectedPixel.column }]
+          : []
 
-      context.beginPath()
-      context.arc(
-        markerX + 0.5,
-        markerY + 0.5,
-        Math.max(3, Math.min(width, height) * 0.025),
-        0,
-        Math.PI * 2
-      )
-      context.strokeStyle = '#ff4d8d'
-      context.lineWidth = Math.max(1, Math.min(width, height) / 128)
-      context.stroke()
+      pixelsToMark.forEach((pixel, index) => {
+        const markerX = Math.floor(pixel.column / columnStep)
+        const markerY = Math.floor(pixel.row / rowStep)
+
+        context.beginPath()
+        context.arc(
+          markerX + 0.5,
+          markerY + 0.5,
+          Math.max(3, Math.min(width, height) * 0.025),
+          0,
+          Math.PI * 2
+        )
+        context.strokeStyle = [
+          '#ff4d8d',
+          '#67e8f9',
+          '#facc15',
+          '#a78bfa',
+          '#4ade80',
+        ][index % 5]
+        context.lineWidth = Math.max(1, Math.min(width, height) / 128)
+        context.stroke()
+      })
     }
-  }, [bandPreview, selectedPixel])
+  }, [bandPreview, selectedPixel, comparisonSignatures])
 
   useEffect(() => {
     if (!comparison) return
@@ -176,6 +190,7 @@ export default function DatasetUpload() {
     setBandError('')
     setSelectedPixel(null)
     setSpectralSignature(null)
+    setComparisonSignatures([])
     setSignatureError('')
     setSignatureLoading(false)
     signatureRequestRef.current += 1
@@ -203,6 +218,7 @@ export default function DatasetUpload() {
     setBandError('')
     setSelectedPixel(null)
     setSpectralSignature(null)
+    setComparisonSignatures([])
     setSignatureError('')
     setSignatureLoading(false)
     signatureRequestRef.current += 1
@@ -327,6 +343,19 @@ export default function DatasetUpload() {
 
       if (requestId === signatureRequestRef.current) {
         setSpectralSignature(data)
+        setComparisonSignatures((previous) => {
+          if (previous.some(
+            (pixel) => pixel.row === row && pixel.column === column
+          )) {
+            return previous
+          }
+
+          if (previous.length >= 5) {
+            return previous
+          }
+
+          return [...previous, data]
+        })
       }
     } catch (err) {
       if (requestId === signatureRequestRef.current) {
@@ -397,6 +426,7 @@ export default function DatasetUpload() {
     setBandError('')
     setSelectedPixel(null)
     setSpectralSignature(null)
+    setComparisonSignatures([])
     setSignatureError('')
     setSignatureLoading(false)
     signatureRequestRef.current += 1
@@ -524,47 +554,69 @@ export default function DatasetUpload() {
     downloadBlob(blob, 'terraspectra_pca_report.json')
   }
 
-  const spectrumValues = spectralSignature?.spectrum || []
-  const validSpectrumValues = spectrumValues.filter(
-    (value) => value !== null && Number.isFinite(value)
+  const signatureColors = [
+    '#ff4d8d',
+    '#67e8f9',
+    '#facc15',
+    '#a78bfa',
+    '#4ade80',
+  ]
+
+  const comparisonValues = comparisonSignatures.flatMap(
+    (pixel) => pixel.spectrum.filter(
+      (value) => value !== null && Number.isFinite(value)
+    )
   )
 
-  const chartMin = validSpectrumValues.length
-    ? Math.min(...validSpectrumValues)
+  const chartMin = comparisonValues.length
+    ? Math.min(...comparisonValues)
     : 0
 
-  const chartMax = validSpectrumValues.length
-    ? Math.max(...validSpectrumValues)
+  const chartMax = comparisonValues.length
+    ? Math.max(...comparisonValues)
     : 1
 
   const chartRange = chartMax - chartMin || 1
 
-  const chartSegments = []
-  let currentSegment = []
+  const chartSegmentsByPixel = comparisonSignatures.map(
+    (pixel, pixelIndex) => {
+      const segments = []
+      let currentSegment = []
 
-  spectrumValues.forEach((value, index) => {
-    if (value === null || !Number.isFinite(value)) {
+      pixel.spectrum.forEach((value, index) => {
+        if (value === null || !Number.isFinite(value)) {
+          if (currentSegment.length) {
+            segments.push(currentSegment)
+            currentSegment = []
+          }
+          return
+        }
+
+        const x = 52 + (
+          index / Math.max(pixel.spectrum.length - 1, 1)
+        ) * 630
+
+        const y = 205 - (
+          (value - chartMin) / chartRange
+        ) * 170
+
+        currentSegment.push({ x, y, value, band: index + 1 })
+      })
+
       if (currentSegment.length) {
-        chartSegments.push(currentSegment)
-        currentSegment = []
+        segments.push(currentSegment)
       }
-      return
+
+      return {
+        pixel,
+        pixelIndex,
+        color: signatureColors[pixelIndex % signatureColors.length],
+        segments,
+      }
     }
+  )
 
-    const x = 52 + (
-      index / Math.max(spectrumValues.length - 1, 1)
-    ) * 630
-
-    const y = 205 - (
-      (value - chartMin) / chartRange
-    ) * 170
-
-    currentSegment.push({ x, y, value, band: index + 1 })
-  })
-
-  if (currentSegment.length) {
-    chartSegments.push(currentSegment)
-  }
+  const validSpectrumValues = comparisonValues
 
   return (
     <section className="panel upload-panel">
@@ -890,99 +942,168 @@ export default function DatasetUpload() {
                   </p>
                 )}
 
-                {spectralSignature && (
-                  <>
-                    <div className="signature-stat-grid">
-                      <div>
-                        <span>Minimum</span>
-                        <strong>{spectralSignature.statistics.min?.toFixed(4) ?? '—'}</strong>
-                      </div>
-                      <div>
-                        <span>Maximum</span>
-                        <strong>{spectralSignature.statistics.max?.toFixed(4) ?? '—'}</strong>
-                      </div>
-                      <div>
-                        <span>Mean</span>
-                        <strong>{spectralSignature.statistics.mean?.toFixed(4) ?? '—'}</strong>
-                      </div>
-                      <div>
-                        <span>Standard Deviation</span>
-                        <strong>{spectralSignature.statistics.std?.toFixed(4) ?? '—'}</strong>
-                      </div>
+                {comparisonSignatures.length > 0 && (
+                  <div className="signature-selection-list">
+                    <div className="signature-selection-header">
+                      <span>Selected Pixels ({comparisonSignatures.length}/5)</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setComparisonSignatures([])
+                          setSpectralSignature(null)
+                          setSelectedPixel(null)
+                          setSignatureError('')
+                          signatureRequestRef.current += 1
+                        }}
+                      >
+                        Clear all
+                      </button>
                     </div>
 
-                    <div className="signature-chart-container">
-                      {validSpectrumValues.length > 0 ? (
-                        <svg
-                          className="signature-chart"
-                          viewBox="0 0 720 270"
-                          role="img"
-                          aria-label="Spectral intensity across wavelength bands"
+                    {comparisonSignatures.map((pixel, index) => (
+                      <div
+                        className="signature-pixel-item"
+                        key={`${pixel.row}-${pixel.column}`}
+                      >
+                        <span
+                          className="signature-pixel-color"
+                          style={{
+                            backgroundColor: signatureColors[index % signatureColors.length],
+                          }}
+                        />
+                        <span>
+                          Pixel {index + 1} · Row {pixel.row}, Column {pixel.column}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Remove pixel at row ${pixel.row}, column ${pixel.column}`}
+                          onClick={() => {
+                            setComparisonSignatures((previous) =>
+                              previous.filter(
+                                (item) => item.row !== pixel.row || item.column !== pixel.column
+                              )
+                            )
+                            if (
+                              selectedPixel?.row === pixel.row &&
+                              selectedPixel?.column === pixel.column
+                            ) {
+                              setSelectedPixel(null)
+                              setSpectralSignature(null)
+                            }
+                          }}
                         >
-                          {[35, 90, 145, 205].map((y) => (
-                            <line
-                              key={y}
-                              x1="52"
-                              y1={y}
-                              x2="682"
-                              y2={y}
-                              className="signature-grid-line"
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {spectralSignature && (
+                  <div className="signature-stat-grid">
+                    <div>
+                      <span>Minimum</span>
+                      <strong>{spectralSignature.statistics.min?.toFixed(4) ?? '—'}</strong>
+                    </div>
+                    <div>
+                      <span>Maximum</span>
+                      <strong>{spectralSignature.statistics.max?.toFixed(4) ?? '—'}</strong>
+                    </div>
+                    <div>
+                      <span>Mean</span>
+                      <strong>{spectralSignature.statistics.mean?.toFixed(4) ?? '—'}</strong>
+                    </div>
+                    <div>
+                      <span>Standard Deviation</span>
+                      <strong>{spectralSignature.statistics.std?.toFixed(4) ?? '—'}</strong>
+                    </div>
+                  </div>
+                )}
+
+                <div className="signature-chart-container">
+                  {validSpectrumValues.length > 0 ? (
+                    <svg
+                      className="signature-chart"
+                      viewBox="0 0 720 270"
+                      role="img"
+                      aria-label="Comparison of selected pixel spectral signatures"
+                    >
+                      {[35, 90, 145, 205].map((y) => (
+                        <line
+                          key={y}
+                          x1="52"
+                          y1={y}
+                          x2="682"
+                          y2={y}
+                          className="signature-grid-line"
+                        />
+                      ))}
+
+                      <line x1="52" y1="18" x2="52" y2="205" className="signature-axis" />
+                      <line x1="52" y1="205" x2="682" y2="205" className="signature-axis" />
+
+                      {chartSegmentsByPixel.map((pixelData) => (
+                        <g key={`${pixelData.pixel.row}-${pixelData.pixel.column}`}>
+                          {pixelData.segments.map((segment, segmentIndex) => (
+                            <polyline
+                              key={segmentIndex}
+                              points={segment.map((point) => `${point.x},${point.y}`).join(' ')}
+                              fill="none"
+                              stroke={pixelData.color}
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
                             />
                           ))}
+                        </g>
+                      ))}
 
-                          <line x1="52" y1="18" x2="52" y2="205" className="signature-axis" />
-                          <line x1="52" y1="205" x2="682" y2="205" className="signature-axis" />
-
-                          {chartSegments.map((segment, index) => (
-                            <g key={index}>
-                              <polyline
-                                points={segment.map((point) => `${point.x},${point.y}`).join(' ')}
-                                className="signature-line"
-                              />
-                              {segment.map((point) => (
-                                <circle
-                                  key={point.band}
-                                  cx={point.x}
-                                  cy={point.y}
-                                  r="3"
-                                  className="signature-point"
-                                />
-                              ))}
-                            </g>
-                          ))}
-
-                          <text x="52" y="228" className="signature-axis-label">
-                            Band 1
-                          </text>
-                          <text x="682" y="228" textAnchor="end" className="signature-axis-label">
-                            Band {spectralSignature.band_count}
-                          </text>
-                          <text x="367" y="255" textAnchor="middle" className="signature-axis-label">
-                            Band Index
-                          </text>
-                          <text
-                            x="15"
-                            y="112"
-                            textAnchor="middle"
-                            transform="rotate(-90 15 112)"
-                            className="signature-axis-label"
-                          >
-                            Spectral Intensity
-                          </text>
-                        </svg>
-                      ) : (
-                        <p className="band-preview-caption">
-                          No valid spectral values are available for this pixel.
-                        </p>
-                      )}
-                    </div>
-
+                      <text x="52" y="228" className="signature-axis-label">
+                        Band 1
+                      </text>
+                      <text x="682" y="228" textAnchor="end" className="signature-axis-label">
+                        Band {comparisonSignatures[0]?.band_count || 0}
+                      </text>
+                      <text x="367" y="255" textAnchor="middle" className="signature-axis-label">
+                        Band Index
+                      </text>
+                      <text
+                        x="15"
+                        y="112"
+                        textAnchor="middle"
+                        transform="rotate(-90 15 112)"
+                        className="signature-axis-label"
+                      >
+                        Spectral Intensity
+                      </text>
+                    </svg>
+                  ) : (
                     <p className="band-preview-caption">
-                      {spectralSignature.valid_bands} valid bands
-                      {' · '}
-                      {spectralSignature.missing_bands} missing bands
+                      Click the band preview to select pixels for spectral comparison.
                     </p>
-                  </>
+                  )}
+                </div>
+
+                {comparisonSignatures.length > 0 && (
+                  <div className="signature-chart-legend">
+                    {chartSegmentsByPixel.map((pixelData, index) => (
+                      <span key={`${pixelData.pixel.row}-${pixelData.pixel.column}`}>
+                        <span
+                          className="signature-pixel-color"
+                          style={{ backgroundColor: pixelData.color }}
+                        />
+                        Pixel {index + 1} (R{pixelData.pixel.row}, C{pixelData.pixel.column})
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {comparisonSignatures.length > 0 && (
+                  <p className="band-preview-caption">
+                    {comparisonSignatures.reduce(
+                      (total, pixel) => total + pixel.valid_bands, 0
+                    )} valid band samples across selected pixels
+                  </p>
                 )}
               </div>
             </div>

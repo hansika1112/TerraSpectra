@@ -554,6 +554,51 @@ export default function DatasetUpload() {
     downloadBlob(blob, 'terraspectra_pca_report.json')
   }
 
+  function downloadSignatureComparisonCsv() {
+    if (!comparisonSignatures.length) return
+
+    const bandCount = Math.max(
+      ...comparisonSignatures.map((pixel) => pixel.spectrum.length)
+    )
+
+    const headers = [
+      'Pixel',
+      'Row',
+      'Column',
+      'Valid Bands',
+      ...Array.from({ length: bandCount }, (_, index) => `Band ${index + 1}`),
+    ]
+
+    const escapeCsvValue = (value) => {
+      const text = String(value ?? '')
+      return /[",\n\r]/.test(text)
+        ? `"${text.replace(/"/g, '""')}"`
+        : text
+    }
+
+    const rows = comparisonSignatures.map((pixel, index) => [
+      `Pixel ${index + 1}`,
+      pixel.row,
+      pixel.column,
+      pixel.valid_bands,
+      ...Array.from({ length: bandCount }, (_, bandIndex) => {
+        const value = pixel.spectrum[bandIndex]
+        return value !== null && Number.isFinite(value) ? value : ''
+      }),
+    ])
+
+    const csv = [headers, ...rows]
+      .map((row) => row.map(escapeCsvValue).join(','))
+      .join('\r\n')
+
+    const blob = new Blob(
+      ['\uFEFF', csv],
+      { type: 'text/csv;charset=utf-8;' }
+    )
+
+    downloadBlob(blob, 'terraspectra_spectral_comparison.csv')
+  }
+
   const signatureColors = [
     '#ff4d8d',
     '#67e8f9',
@@ -946,6 +991,13 @@ export default function DatasetUpload() {
                   <div className="signature-selection-list">
                     <div className="signature-selection-header">
                       <span>Selected Pixels ({comparisonSignatures.length}/5)</span>
+                      <button
+                        type="button"
+                        onClick={downloadSignatureComparisonCsv}
+                      >
+                        <Download size={14} />
+                        Export CSV
+                      </button>
                       <button
                         type="button"
                         onClick={() => {

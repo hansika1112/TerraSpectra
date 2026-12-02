@@ -599,6 +599,113 @@ export default function DatasetUpload() {
     downloadBlob(blob, 'terraspectra_spectral_comparison.csv')
   }
 
+  function downloadSignatureComparisonPng() {
+    const svgElement = document.querySelector('.signature-chart')
+
+    if (!svgElement || !comparisonSignatures.length) return
+
+    const svgClone = svgElement.cloneNode(true)
+
+    svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    svgClone.setAttribute('viewBox', '0 0 720 410')
+    svgClone.setAttribute('width', '1440')
+    svgClone.setAttribute('height', '820')
+
+    svgClone.querySelectorAll('.signature-grid-line').forEach((line) => {
+      line.setAttribute('stroke', '#dbe3ee')
+      line.setAttribute('stroke-width', '1')
+      line.setAttribute('stroke-dasharray', '4 5')
+    })
+
+    svgClone.querySelectorAll('.signature-axis').forEach((line) => {
+      line.setAttribute('stroke', '#64748b')
+      line.setAttribute('stroke-width', '1.5')
+    })
+
+    svgClone.querySelectorAll('.signature-axis-label').forEach((label) => {
+      label.setAttribute('fill', '#475569')
+      label.setAttribute('font-size', '11')
+      label.setAttribute('font-family', 'Arial, sans-serif')
+    })
+
+    const background = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'rect'
+    )
+    background.setAttribute('width', '720')
+    background.setAttribute('height', '410')
+    background.setAttribute('fill', '#ffffff')
+    svgClone.insertBefore(background, svgClone.firstChild)
+
+    const namespace = 'http://www.w3.org/2000/svg'
+    const legendTitle = document.createElementNS(namespace, 'text')
+    legendTitle.setAttribute('x', '52')
+    legendTitle.setAttribute('y', '285')
+    legendTitle.setAttribute('fill', '#334155')
+    legendTitle.setAttribute('font-size', '12')
+    legendTitle.setAttribute('font-weight', 'bold')
+    legendTitle.setAttribute('font-family', 'Arial, sans-serif')
+    legendTitle.textContent = 'Selected Pixels'
+    svgClone.appendChild(legendTitle)
+
+    comparisonSignatures.forEach((pixel, index) => {
+      const y = 307 + index * 20
+      const color = signatureColors[index % signatureColors.length]
+
+      const marker = document.createElementNS(namespace, 'line')
+      marker.setAttribute('x1', '54')
+      marker.setAttribute('x2', '76')
+      marker.setAttribute('y1', String(y))
+      marker.setAttribute('y2', String(y))
+      marker.setAttribute('stroke', color)
+      marker.setAttribute('stroke-width', '3')
+      marker.setAttribute('stroke-linecap', 'round')
+      svgClone.appendChild(marker)
+
+      const label = document.createElementNS(namespace, 'text')
+      label.setAttribute('x', '84')
+      label.setAttribute('y', String(y + 4))
+      label.setAttribute('fill', '#475569')
+      label.setAttribute('font-size', '11')
+      label.setAttribute('font-family', 'Arial, sans-serif')
+      label.textContent = `Pixel ${index + 1} (Row ${pixel.row}, Column ${pixel.column})`
+      svgClone.appendChild(label)
+    })
+
+    const svgBlob = new Blob(
+      [new XMLSerializer().serializeToString(svgClone)],
+      { type: 'image/svg+xml;charset=utf-8' }
+    )
+
+    const svgUrl = URL.createObjectURL(svgBlob)
+    const image = new Image()
+
+    image.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1440
+      canvas.height = 820
+
+      const context = canvas.getContext('2d')
+      context.fillStyle = '#ffffff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+      canvas.toBlob((blob) => {
+        if (blob) {
+          downloadBlob(blob, 'terraspectra_spectral_comparison.png')
+        }
+        URL.revokeObjectURL(svgUrl)
+      }, 'image/png')
+    }
+
+    image.onerror = () => {
+      URL.revokeObjectURL(svgUrl)
+      setSignatureError('Unable to export the spectral comparison chart.')
+    }
+
+    image.src = svgUrl
+  }
+
   const signatureColors = [
     '#ff4d8d',
     '#67e8f9',
@@ -997,6 +1104,13 @@ export default function DatasetUpload() {
                       >
                         <Download size={14} />
                         Export CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={downloadSignatureComparisonPng}
+                      >
+                        <Download size={14} />
+                        Download PNG
                       </button>
                       <button
                         type="button"

@@ -730,6 +730,11 @@ export default function DatasetUpload() {
 
   const chartRange = chartMax - chartMin || 1
 
+  const chartYAxisTicks = [35, 90, 145, 205].map((y) => ({
+    y,
+    value: chartMax - ((y - 35) / 170) * chartRange,
+  }))
+
   const chartSegmentsByPixel = comparisonSignatures.map(
     (pixel, pixelIndex) => {
       const segments = []
@@ -1194,15 +1199,24 @@ export default function DatasetUpload() {
                       role="img"
                       aria-label="Comparison of selected pixel spectral signatures"
                     >
-                      {[35, 90, 145, 205].map((y) => (
-                        <line
-                          key={y}
-                          x1="52"
-                          y1={y}
-                          x2="682"
-                          y2={y}
-                          className="signature-grid-line"
-                        />
+                      {chartYAxisTicks.map((tick) => (
+                        <g key={tick.y}>
+                          <line
+                            x1="52"
+                            y1={tick.y}
+                            x2="682"
+                            y2={tick.y}
+                            className="signature-grid-line"
+                          />
+                          <text
+                            x="44"
+                            y={tick.y + 4}
+                            textAnchor="end"
+                            className="signature-axis-label"
+                          >
+                            {Number(tick.value.toPrecision(3)).toString()}
+                          </text>
+                        </g>
                       ))}
 
                       <line x1="52" y1="18" x2="52" y2="205" className="signature-axis" />

@@ -53,6 +53,7 @@ export default function DatasetUpload() {
   const [comparisonSignatures, setComparisonSignatures] = useState([])
   const [signatureLoading, setSignatureLoading] = useState(false)
   const [signatureError, setSignatureError] = useState('')
+  const [hoveredBand, setHoveredBand] = useState(null)
   const compareCanvasARef = useRef(null)
   const compareCanvasBRef = useRef(null)
   const signatureRequestRef = useRef(0)
@@ -605,6 +606,10 @@ export default function DatasetUpload() {
     if (!svgElement || !comparisonSignatures.length) return
 
     const svgClone = svgElement.cloneNode(true)
+
+    svgClone.querySelectorAll('.signature-hover-overlay').forEach((element) => {
+      element.remove()
+    })
 
     svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
     svgClone.setAttribute('viewBox', '0 0 720 410')
@@ -1198,6 +1203,21 @@ export default function DatasetUpload() {
                       viewBox="0 0 720 270"
                       role="img"
                       aria-label="Comparison of selected pixel spectral signatures"
+                      onMouseMove={(event) => {
+                        const bounds = event.currentTarget.getBoundingClientRect()
+                        const pointerX = (
+                          (event.clientX - bounds.left) / bounds.width
+                        ) * 720
+                        const bandCount = comparisonSignatures[0]?.spectrum.length || 0
+                        const bandIndex = Math.round(
+                          ((pointerX - 52) / 630) * (bandCount - 1)
+                        )
+
+                        setHoveredBand(
+                          Math.max(0, Math.min(bandCount - 1, bandIndex))
+                        )
+                      }}
+                      onMouseLeave={() => setHoveredBand(null)}
                     >
                       {chartYAxisTicks.map((tick) => (
                         <g key={tick.y}>
@@ -1237,6 +1257,98 @@ export default function DatasetUpload() {
                           ))}
                         </g>
                       ))}
+
+                      {hoveredBand !== null && comparisonSignatures.length > 0 && (
+                        <g className="signature-hover-overlay" pointerEvents="none">
+                          <line
+                            x1={52 + (
+                              hoveredBand / Math.max(
+                                comparisonSignatures[0].spectrum.length - 1, 1
+                              )
+                            ) * 630}
+                            y1="35"
+                            x2={52 + (
+                              hoveredBand / Math.max(
+                                comparisonSignatures[0].spectrum.length - 1, 1
+                              )
+                            ) * 630}
+                            y2="205"
+                            stroke="#e2e8f0"
+                            strokeWidth="1"
+                            strokeDasharray="4 4"
+                          />
+
+                          {comparisonSignatures.map((pixel, index) => {
+                            const value = pixel.spectrum[hoveredBand]
+
+                            if (value === null || !Number.isFinite(value)) {
+                              return null
+                            }
+
+                            const x = 52 + (
+                              hoveredBand / Math.max(pixel.spectrum.length - 1, 1)
+                            ) * 630
+                            const y = 205 - (
+                              (value - chartMin) / chartRange
+                            ) * 170
+
+                            return (
+                              <circle
+                                key={`${pixel.row}-${pixel.column}`}
+                                cx={x}
+                                cy={y}
+                                r="5"
+                                fill={signatureColors[index % signatureColors.length]}
+                                stroke="#ffffff"
+                                strokeWidth="1.5"
+                              />
+                            )
+                          })}
+
+                          <rect
+                            x={hoveredBand > comparisonSignatures[0].spectrum.length * 0.65
+                              ? 465 : 62}
+                            y="12"
+                            width="205"
+                            height={36 + comparisonSignatures.length * 19}
+                            rx="7"
+                            fill="#111827"
+                            stroke="#64748b"
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={hoveredBand > comparisonSignatures[0].spectrum.length * 0.65
+                              ? 477 : 74}
+                            y="29"
+                            fill="#f8fafc"
+                            fontSize="11"
+                            fontWeight="bold"
+                          >
+                            Band {hoveredBand + 1} · Intensity
+                          </text>
+
+                          {comparisonSignatures.map((pixel, index) => {
+                            const value = pixel.spectrum[hoveredBand]
+
+                            return (
+                              <text
+                                key={`${pixel.row}-${pixel.column}-tooltip`}
+                                x={hoveredBand > comparisonSignatures[0].spectrum.length * 0.65
+                                  ? 477 : 74}
+                                y={48 + index * 19}
+                                fill={signatureColors[index % signatureColors.length]}
+                                fontSize="10"
+                              >
+                                {`Pixel ${index + 1} (R${pixel.row}, C${pixel.column}): ${
+                                  value !== null && Number.isFinite(value)
+                                    ? value.toFixed(4)
+                                    : 'No data'
+                                }`}
+                              </text>
+                            )
+                          })}
+                        </g>
+                      )}
 
                       <text x="52" y="228" className="signature-axis-label">
                         Band 1

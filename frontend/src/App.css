@@ -1085,3 +1085,109 @@ tbody tr:last-child td{border-bottom:0}
     flex-direction: column;
   }
 }
+
+
+/* Spectral Signature Similarity Analysis */
+.signature-similarity {
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid #30364b;
+  border-radius: 10px;
+  background: #101b2d;
+}
+
+.signature-similarity-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.signature-similarity-header h4 {
+  margin-bottom: 5px;
+  color: #e8e9f0;
+  font-size: 12px;
+}
+
+.signature-similarity-header p,
+.signature-similarity-header > span {
+  color: #85899c;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.signature-similarity-header > span {
+  flex-shrink: 0;
+}
+
+.signature-similarity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.signature-similarity-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #30364b;
+  border-radius: 8px;
+  background: #080f1d;
+}
+
+.signature-similarity-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: #cbd5e1;
+  font-size: 10px;
+}
+
+.signature-similarity-pair span:nth-child(2) {
+  color: #85899c;
+}
+
+.signature-similarity-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.signature-similarity-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.signature-similarity-metrics span {
+  color: #85899c;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.signature-similarity-metrics strong {
+  color: #67e8f9;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.signature-similarity-samples,
+.signature-similarity-unavailable {
+  margin-top: 10px;
+  color: #85899c;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .signature-similarity-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .signature-similarity-metrics {
+    gap: 5px;
+  }
+}

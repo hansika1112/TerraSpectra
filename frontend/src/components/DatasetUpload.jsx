@@ -26,6 +26,56 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
+function calculateSignatureSimilarity(firstSpectrum, secondSpectrum) {
+  const pairs = firstSpectrum
+    .map((value, index) => [value, secondSpectrum[index]])
+    .filter(([first, second]) =>
+      Number.isFinite(first) && Number.isFinite(second)
+    )
+
+  if (pairs.length < 2) return null
+
+  const firstValues = pairs.map(([first]) => first)
+  const secondValues = pairs.map(([, second]) => second)
+
+  const firstMean = firstValues.reduce((sum, value) => sum + value, 0) / pairs.length
+  const secondMean = secondValues.reduce((sum, value) => sum + value, 0) / pairs.length
+
+  let dotProduct = 0
+  let firstMagnitude = 0
+  let secondMagnitude = 0
+  let covariance = 0
+  let firstVariance = 0
+  let secondVariance = 0
+  let squaredError = 0
+
+  pairs.forEach(([first, second]) => {
+    dotProduct += first * second
+    firstMagnitude += first * first
+    secondMagnitude += second * second
+
+    const firstDifference = first - firstMean
+    const secondDifference = second - secondMean
+
+    covariance += firstDifference * secondDifference
+    firstVariance += firstDifference ** 2
+    secondVariance += secondDifference ** 2
+    squaredError += (first - second) ** 2
+  })
+
+  const magnitude = Math.sqrt(firstMagnitude * secondMagnitude)
+  const varianceMagnitude = Math.sqrt(firstVariance * secondVariance)
+
+  return {
+    sampleCount: pairs.length,
+    cosineSimilarity: magnitude > 0 ? dotProduct / magnitude : null,
+    pearsonCorrelation: varianceMagnitude > 0
+      ? covariance / varianceMagnitude
+      : null,
+    rmse: Math.sqrt(squaredError / pairs.length),
+  }
+}
+
 export default function DatasetUpload() {
   const inputRef = useRef(null)
 
@@ -725,6 +775,18 @@ export default function DatasetUpload() {
     )
   )
 
+  const signatureSimilarityPairs = comparisonSignatures.flatMap(
+    (firstPixel, firstIndex) =>
+      comparisonSignatures.slice(firstIndex + 1).map((secondPixel) => ({
+        firstPixel,
+        secondPixel,
+        metrics: calculateSignatureSimilarity(
+          firstPixel.spectrum,
+          secondPixel.spectrum
+        ),
+      }))
+  )
+
   const chartMin = comparisonValues.length
     ? Math.min(...comparisonValues)
     : 0
@@ -1387,6 +1449,71 @@ export default function DatasetUpload() {
                         Pixel {index + 1} (R{pixelData.pixel.row}, C{pixelData.pixel.column})
                       </span>
                     ))}
+                  </div>
+                )}
+
+                {comparisonSignatures.length >= 2 && (
+                  <div className="signature-similarity">
+                    <div className="signature-similarity-header">
+                      <div>
+                        <h4>Spectral Signature Similarity Analysis</h4>
+                        <p>Pairwise comparison across common valid spectral bands</p>
+                      </div>
+                      <span>{signatureSimilarityPairs.length} comparisons</span>
+                    </div>
+
+                    <div className="signature-similarity-grid">
+                      {signatureSimilarityPairs.map((pair) => (
+                        <div
+                          className="signature-similarity-card"
+                          key={`${pair.firstPixel.row}-${pair.firstPixel.column}-${pair.secondPixel.row}-${pair.secondPixel.column}`}
+                        >
+                          <div className="signature-similarity-pair">
+                            <span>
+                              Pixel ({pair.firstPixel.row}, {pair.firstPixel.column})
+                            </span>
+                            <span>vs.</span>
+                            <span>
+                              Pixel ({pair.secondPixel.row}, {pair.secondPixel.column})
+                            </span>
+                          </div>
+
+                          {pair.metrics ? (
+                            <>
+                              <div className="signature-similarity-metrics">
+                                <div>
+                                  <span>Cosine Similarity</span>
+                                  <strong>
+                                    {pair.metrics.cosineSimilarity === null
+                                      ? 'N/A'
+                                      : `${(pair.metrics.cosineSimilarity * 100).toFixed(2)}%`}
+                                  </strong>
+                                </div>
+                                <div>
+                                  <span>Pearson Correlation</span>
+                                  <strong>
+                                    {pair.metrics.pearsonCorrelation === null
+                                      ? 'N/A'
+                                      : pair.metrics.pearsonCorrelation.toFixed(4)}
+                                  </strong>
+                                </div>
+                                <div>
+                                  <span>RMSE</span>
+                                  <strong>{pair.metrics.rmse.toFixed(4)}</strong>
+                                </div>
+                              </div>
+                              <p className="signature-similarity-samples">
+                                Based on {pair.metrics.sampleCount} common valid bands
+                              </p>
+                            </>
+                          ) : (
+                            <p className="signature-similarity-unavailable">
+                              Insufficient common valid bands for comparison.
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 

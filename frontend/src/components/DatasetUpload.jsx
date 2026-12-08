@@ -650,6 +650,58 @@ export default function DatasetUpload() {
     downloadBlob(blob, 'terraspectra_spectral_comparison.csv')
   }
 
+  function downloadSignatureSimilarityCsv() {
+    if (!signatureSimilarityPairs.length) return
+
+    const headers = [
+      'Pixel 1 Row',
+      'Pixel 1 Column',
+      'Pixel 2 Row',
+      'Pixel 2 Column',
+      'Common Valid Bands',
+      'Cosine Similarity (%)',
+      'Pearson Correlation',
+      'RMSE',
+    ]
+
+    const escapeCsvValue = (value) => {
+      const text = String(value ?? '')
+      return /[",\n\r]/.test(text)
+        ? `"${text.replace(/"/g, '""')}"`
+        : text
+    }
+
+    const rows = signatureSimilarityPairs.map((pair) => [
+      pair.firstPixel.row,
+      pair.firstPixel.column,
+      pair.secondPixel.row,
+      pair.secondPixel.column,
+      pair.metrics?.sampleCount ?? '',
+      pair.metrics?.cosineSimilarity !== null &&
+      pair.metrics?.cosineSimilarity !== undefined
+        ? (pair.metrics.cosineSimilarity * 100).toFixed(2)
+        : '',
+      pair.metrics?.pearsonCorrelation !== null &&
+      pair.metrics?.pearsonCorrelation !== undefined
+        ? pair.metrics.pearsonCorrelation.toFixed(4)
+        : '',
+      pair.metrics?.rmse !== undefined
+        ? pair.metrics.rmse.toFixed(4)
+        : '',
+    ])
+
+    const csv = [headers, ...rows]
+      .map((row) => row.map(escapeCsvValue).join(','))
+      .join('\r\n')
+
+    const blob = new Blob(
+      ['\uFEFF', csv],
+      { type: 'text/csv;charset=utf-8;' }
+    )
+
+    downloadBlob(blob, 'terraspectra_similarity_report.csv')
+  }
+
   function downloadSignatureComparisonPng() {
     const svgElement = document.querySelector('.signature-chart')
 
@@ -1460,6 +1512,14 @@ export default function DatasetUpload() {
                         <p>Pairwise comparison across common valid spectral bands</p>
                       </div>
                       <span>{signatureSimilarityPairs.length} comparisons</span>
+                      <button
+                        type="button"
+                        onClick={downloadSignatureSimilarityCsv}
+                        disabled={!signatureSimilarityPairs.length}
+                      >
+                        <Download size={14} />
+                        Export Similarity CSV
+                      </button>
                     </div>
 
                     <div className="signature-similarity-grid">

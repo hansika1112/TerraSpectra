@@ -65,10 +65,17 @@ function calculateSignatureSimilarity(firstSpectrum, secondSpectrum) {
 
   const magnitude = Math.sqrt(firstMagnitude * secondMagnitude)
   const varianceMagnitude = Math.sqrt(firstVariance * secondVariance)
+  const cosineSimilarity = magnitude > 0
+    ? dotProduct / magnitude
+    : null
+  const spectralAngleDegrees = cosineSimilarity === null
+    ? null
+    : Math.acos(Math.min(1, Math.max(-1, cosineSimilarity))) * (180 / Math.PI)
 
   return {
     sampleCount: pairs.length,
-    cosineSimilarity: magnitude > 0 ? dotProduct / magnitude : null,
+    cosineSimilarity,
+    spectralAngleDegrees,
     pearsonCorrelation: varianceMagnitude > 0
       ? covariance / varianceMagnitude
       : null,
@@ -660,6 +667,7 @@ export default function DatasetUpload() {
       'Pixel 2 Column',
       'Common Valid Bands',
       'Cosine Similarity (%)',
+      'Spectral Angle (degrees)',
       'Pearson Correlation',
       'RMSE',
     ]
@@ -680,6 +688,10 @@ export default function DatasetUpload() {
       pair.metrics?.cosineSimilarity !== null &&
       pair.metrics?.cosineSimilarity !== undefined
         ? (pair.metrics.cosineSimilarity * 100).toFixed(2)
+        : '',
+      pair.metrics?.spectralAngleDegrees !== null &&
+      pair.metrics?.spectralAngleDegrees !== undefined
+        ? pair.metrics.spectralAngleDegrees.toFixed(4)
         : '',
       pair.metrics?.pearsonCorrelation !== null &&
       pair.metrics?.pearsonCorrelation !== undefined
@@ -1547,6 +1559,14 @@ export default function DatasetUpload() {
                                     {pair.metrics.cosineSimilarity === null
                                       ? 'N/A'
                                       : `${(pair.metrics.cosineSimilarity * 100).toFixed(2)}%`}
+                                  </strong>
+                                </div>
+                                <div>
+                                  <span>Spectral Angle</span>
+                                  <strong>
+                                    {pair.metrics.spectralAngleDegrees === null
+                                      ? 'N/A'
+                                      : `${pair.metrics.spectralAngleDegrees.toFixed(4)}°`}
                                   </strong>
                                 </div>
                                 <div>

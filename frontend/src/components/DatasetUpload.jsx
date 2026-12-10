@@ -83,6 +83,23 @@ function calculateSignatureSimilarity(firstSpectrum, secondSpectrum) {
   }
 }
 
+
+function classifySpectralSimilarity(angle) {
+  if (!Number.isFinite(angle)) {
+    return { label: 'N/A', level: 'unavailable' }
+  }
+
+  if (angle <= 10) {
+    return { label: 'High Similarity', level: 'high' }
+  }
+
+  if (angle <= 30) {
+    return { label: 'Moderate Similarity', level: 'moderate' }
+  }
+
+  return { label: 'Low Similarity', level: 'low' }
+}
+
 export default function DatasetUpload() {
   const inputRef = useRef(null)
 
@@ -1552,6 +1569,17 @@ export default function DatasetUpload() {
 
                           {pair.metrics ? (
                             <>
+                              {(() => {
+                                const classification = classifySpectralSimilarity(
+                                  pair.metrics.spectralAngleDegrees
+                                )
+                                return (
+                                  <div className={`signature-classification signature-classification-${classification.level}`}>
+                                    <span>Classification</span>
+                                    <strong>{classification.label}</strong>
+                                  </div>
+                                )
+                              })()}
                               <div className="signature-similarity-metrics">
                                 <div>
                                   <span>Cosine Similarity</span>

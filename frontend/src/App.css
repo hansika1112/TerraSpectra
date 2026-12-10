@@ -1192,3 +1192,55 @@ tbody tr:last-child td{border-bottom:0}
     gap: 8px;
   }
 }
+
+.signature-classification {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 9px 11px;
+  border: 1px solid #30364b;
+  border-radius: 7px;
+  background: #111827;
+}
+
+.signature-classification span {
+  color: #85899c;
+  font-size: 10px;
+}
+
+.signature-classification strong {
+  font-size: 11px;
+}
+
+.signature-classification-high {
+  border-color: #166534;
+  background: #052e1a;
+}
+
+.signature-classification-high strong {
+  color: #4ade80;
+}
+
+.signature-classification-moderate {
+  border-color: #854d0e;
+  background: #422006;
+}
+
+.signature-classification-moderate strong {
+  color: #facc15;
+}
+
+.signature-classification-low {
+  border-color: #991b1b;
+  background: #450a0a;
+}
+
+.signature-classification-low strong {
+  color: #f87171;
+}
+
+.signature-classification-unavailable strong {
+  color: #9ca3af;
+}

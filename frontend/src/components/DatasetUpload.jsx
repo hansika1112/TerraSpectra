@@ -856,6 +856,43 @@ export default function DatasetUpload() {
     )
   )
 
+  const signatureStatistics = comparisonSignatures.map((pixel, index) => {
+    const values = pixel.spectrum.filter(
+      (value) => value !== null && Number.isFinite(value)
+    )
+
+    if (!values.length) {
+      return {
+        pixel,
+        index,
+        count: 0,
+        min: null,
+        max: null,
+        mean: null,
+        standardDeviation: null,
+      }
+    }
+
+    const min = Math.min(...values)
+    const max = Math.max(...values)
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length
+
+    const variance = values.reduce(
+      (sum, value) => sum + (value - mean) ** 2,
+      0
+    ) / values.length
+
+    return {
+      pixel,
+      index,
+      count: values.length,
+      min,
+      max,
+      mean,
+      standardDeviation: Math.sqrt(variance),
+    }
+  })
+
   const signatureSimilarityPairs = comparisonSignatures.flatMap(
     (firstPixel, firstIndex) =>
       comparisonSignatures.slice(firstIndex + 1).map((secondPixel) => ({
@@ -1530,6 +1567,63 @@ export default function DatasetUpload() {
                         Pixel {index + 1} (R{pixelData.pixel.row}, C{pixelData.pixel.column})
                       </span>
                     ))}
+                  </div>
+                )}
+
+                {comparisonSignatures.length > 0 && (
+                  <div className="signature-statistics">
+                    <div className="signature-statistics-header">
+                      <h4>Spectral Signature Statistics</h4>
+                      <p>Statistical analysis of selected pixel spectra</p>
+                    </div>
+
+                    <div className="signature-statistics-grid">
+                      {signatureStatistics.map((stat) => (
+                        <div
+                          className="signature-statistics-card"
+                          key={`${stat.pixel.row}-${stat.pixel.column}`}
+                        >
+                          <div className="signature-statistics-pixel">
+                            <span
+                              className="signature-pixel-color"
+                              style={{
+                                backgroundColor: signatureColors[
+                                  stat.index % signatureColors.length
+                                ],
+                              }}
+                            />
+                            Pixel {stat.index + 1} (R{stat.pixel.row}, C{stat.pixel.column})
+                          </div>
+
+                          <div className="signature-statistics-values">
+                            <div>
+                              <span>Minimum</span>
+                              <strong>{stat.min === null ? 'N/A' : stat.min.toFixed(4)}</strong>
+                            </div>
+                            <div>
+                              <span>Maximum</span>
+                              <strong>{stat.max === null ? 'N/A' : stat.max.toFixed(4)}</strong>
+                            </div>
+                            <div>
+                              <span>Mean</span>
+                              <strong>{stat.mean === null ? 'N/A' : stat.mean.toFixed(4)}</strong>
+                            </div>
+                            <div>
+                              <span>Standard Deviation</span>
+                              <strong>
+                                {stat.standardDeviation === null
+                                  ? 'N/A'
+                                  : stat.standardDeviation.toFixed(4)}
+                              </strong>
+                            </div>
+                          </div>
+
+                          <p className="signature-similarity-samples">
+                            {stat.count} valid spectral bands
+                          </p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
